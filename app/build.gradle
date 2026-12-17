@@ -39,5 +39,9 @@ dependencies {
     // AUSBC: UVC camera engine (MS2107/MS2109 capture cards are standard UVC)
     // 3.3.3 在 JitPack 上 libuvc/libnative 子模块构建失败（404）；
     // 3.2.10 的 POM 里 libuvc groupId 写错导致 401；3.2.7 依赖链完整且 POM 正确
-    implementation 'com.github.jiangdongguo.AndroidUSBCamera:libausbc:3.2.7'
+    // 排除两个非必需且在 JitPack 上取不到的第三方库（沉浸式状态栏 / WebP 解码）
+    implementation('com.github.jiangdongguo.AndroidUSBCamera:libausbc:3.2.7') {
+        exclude group: 'com.gyf.immersionbar', module: 'immersionbar'
+        exclude group: 'com.zlc.glide', module: 'webpdecoder'
+    }
 }
