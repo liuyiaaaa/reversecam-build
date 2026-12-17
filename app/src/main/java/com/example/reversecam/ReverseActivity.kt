@@ -7,12 +7,12 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
-import com.jiangdg.ausbc.MultiCameraClient
+import com.jiangdg.ausbc.CameraClient
 import com.jiangdg.ausbc.base.CameraActivity
-import com.jiangdg.ausbc.callback.ICameraStateCallBack
 import com.jiangdg.ausbc.callback.IPreviewDataCallBack
+import com.jiangdg.ausbc.camera.CameraUvcStrategy
 import com.jiangdg.ausbc.camera.bean.CameraRequest
-import com.jiangdg.ausbc.render.env.RotateType
+import com.jiangdg.ausbc.render.effect.EffectBlackWhite
 import com.jiangdg.ausbc.widget.AspectRatioTextureView
 import com.jiangdg.ausbc.widget.IAspectRatio
 
@@ -20,6 +20,11 @@ import com.jiangdg.ausbc.widget.IAspectRatio
  * 倒车影像主界面：全屏横屏常驻，自动检测视频信号。
  * 有信号 -> 显示摄像头画面 + 停车辅助线
  * 无信号 -> 显示"等待倒车信号"待机提示
+ *
+ * 适配 AUSBC 3.2.10 API：
+ *  - override getCameraClient() 配置相机（getCameraRequest 在库里是 private）
+ *  - 帧回调 onPreviewData 只有 (data, format) 两个参数
+ *  - 无 onCameraState 回调，直接在 initView 后注册帧回调
  */
 class ReverseActivity : CameraActivity() {
 
@@ -34,15 +39,20 @@ class ReverseActivity : CameraActivity() {
     private var showGuide = true
     private var showDebug = false
 
+    // 与 getCameraRequest 中设置的分辨率一致，供 2 参数帧回调推导 Y 平面尺寸
+    // 640x480 是 MS2107/MS2109 等 UVC 采集卡几乎都支持的分辨率，兼容性最好
+    private val previewWidth = 640
+    private val previewHeight = 480
+
+    private var callbackRegistered = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 全屏 + 常亮（BaseActivity.onCreate 会 setContentView(getRootView())）
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     override fun getRootView(inflater: LayoutInflater): View {
-        // 注意：此方法由父类 onCreate() 内部调用，早于子类 onCreate()，
-        // 因此配置读取必须放在这里，否则拿到的是字段默认值。
+        // 此方法由父类 onCreate() 内部调用，早于子类 onCreate()，配置读取必须放这里
         Prefs.init(this)
         threshold = Prefs.threshold()
         showGuide = Prefs.showGuide()
@@ -64,62 +74,67 @@ class ReverseActivity : CameraActivity() {
 
     override fun getCameraViewContainer(): ViewGroup = cameraContainer
 
-    override fun getCameraRequest(): CameraRequest {
-        return CameraRequest.Builder()
-            .setPreviewWidth(1280)
-            .setPreviewHeight(720)
-            .setRenderMode(CameraRequest.RenderMode.OPENGL)
-            .setDefaultRotateType(RotateType.ANGLE_0)
-            .setAudioSource(CameraRequest.AudioSource.NONE) // 倒车摄像头无音频，避免打开失败
-            .setPreviewFormat(CameraRequest.PreviewFormat.FORMAT_MJPEG)
-            .setAspectRatioShow(true)
-            .setRawPreviewData(true) // 关键：让帧回调拿到 NV21 原始数据用于信号检测
+    /**
+     * 3.2.10 里 getCameraRequest() 是 private，不能 override。
+     * 通过覆写 getCameraClient() 用 Builder 配置相机。
+     */
+    override fun getCameraClient(): CameraClient? {
+        val request = CameraRequest.Builder()
+            .setPreviewWidth(previewWidth)
+            .setPreviewHeight(previewHeight)
+            .setFrontCamera(false)
             .create()
+        return CameraClient.newBuilder(this)
+            .setEnableGLES(true)
+            .setDefaultEffect(EffectBlackWhite(this))
+            .setCameraStrategy(CameraUvcStrategy(this))
+            .setCameraRequest(request)
+            .openDebug(false)
+            .build()
     }
 
-    override fun onCameraState(
-        self: MultiCameraClient.ICamera,
-        code: ICameraStateCallBack.State,
-        msg: String?
-    ) {
-        when (code) {
-            ICameraStateCallBack.State.OPENED -> {
-                // 相机打开后注册帧回调
-                addPreviewDataCallBack(object : IPreviewDataCallBack {
-                    override fun onPreviewData(
-                        data: ByteArray?,
-                        width: Int,
-                        height: Int,
-                        format: IPreviewDataCallBack.DataFormat
-                    ) {
-                        val fmt = if (format == IPreviewDataCallBack.DataFormat.NV21)
-                            SignalDetector.FORMAT_NV21 else SignalDetector.FORMAT_RGBA
-                        val present = detector.feed(data, width, height, fmt, threshold, 5)
-                        runOnUiThread {
-                            updateBySignal(present)
-                            if (showDebug) {
-                                debugText.text = String.format(
-                                    "score=%.2f mean=%.1f th=%.1f %s",
-                                    detector.lastScore, detector.lastMean, threshold,
-                                    if (present) "SIGNAL" else "no signal"
-                                )
-                            }
+    /**
+     * 父类 initData() 会创建 mCameraClient 并打开相机。
+     * 本方法在 onCreate 之后由父类调用；这里注册帧回调。
+     */
+    override fun onResume() {
+        super.onResume()
+        registerFrameCallback()
+    }
+
+    private fun registerFrameCallback() {
+        if (callbackRegistered) return
+        callbackRegistered = addPreviewCallbackSafe()
+    }
+
+    /** addPreviewDataCallBack 是 protected，只能通过反射或本类直接调用；此处直接调用 */
+    private fun addPreviewCallbackSafe(): Boolean {
+        return try {
+            addPreviewDataCallBack(object : IPreviewDataCallBack {
+                override fun onPreviewData(data: ByteArray?, format: IPreviewDataCallBack.DataFormat) {
+                    val fmt = if (format == IPreviewDataCallBack.DataFormat.NV21)
+                        SignalDetector.FORMAT_NV21 else SignalDetector.FORMAT_RGBA
+                    val present = detector.feed(data, previewWidth, previewHeight, fmt, threshold, 5)
+                    runOnUiThread {
+                        updateBySignal(present)
+                        if (showDebug) {
+                            debugText.text = String.format(
+                                "score=%.2f mean=%.1f th=%.1f %s",
+                                detector.lastScore, detector.lastMean, threshold,
+                                if (present) "SIGNAL" else "no signal"
+                            )
                         }
                     }
-                })
-            }
-            ICameraStateCallBack.State.CLOSED -> showStandby(true)
-            ICameraStateCallBack.State.ERROR -> {
-                standbyText.text = "摄像头打开失败：$msg\n请检查采集卡是否插好"
-                showStandby(true)
-            }
-            else -> {}
+                }
+            })
+            true
+        } catch (t: Throwable) {
+            false
         }
     }
 
     private fun updateBySignal(present: Boolean) {
         if (present) {
-            // 有信号：显示画面、辅助线，隐藏待机提示
             cameraContainer.visibility = View.VISIBLE
             guideView.visibility = if (showGuide) View.VISIBLE else View.GONE
             standbyText.visibility = View.GONE
