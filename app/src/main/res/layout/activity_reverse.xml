@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <!-- AUSBC 摄像头渲染容器 -->
+    <FrameLayout
+        android:id="@+id/camera_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- 倒车辅助线覆盖层 -->
+    <com.example.reversecam.ParkingGuideView
+        android:id="@+id/guide_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- 待机提示 -->
+    <TextView
+        android:id="@+id/standby_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:textColor="#AAAAAA"
+        android:textSize="22sp"
+        android:lineSpacingExtra="8dp"
+        android:text="等待倒车信号…" />
+
+    <!-- 调试信息 -->
+    <TextView
+        android:id="@+id/debug_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="12dp"
+        android:background="#80000000"
+        android:textColor="#00FF88"
+        android:textSize="13sp"
+        android:visibility="gone" />
+</FrameLayout>

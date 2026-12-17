@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="24dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="倒车影像设置"
+            android:textSize="24sp"
+            android:textColor="#222222"
+            android:layout_marginBottom="16dp" />
+
+        <TextView
+            android:id="@+id/tv_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="14sp"
+            android:textColor="#555555"
+            android:background="#EEEEEE"
+            android:padding="12dp"
+            android:layout_marginBottom="20dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="信号阈值（越大越严格，建议 4~10）："
+            android:textSize="15sp"
+            android:layout_marginBottom="6dp" />
+
+        <EditText
+            android:id="@+id/et_threshold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="numberDecimal"
+            android:text="6.0"
+            android:layout_marginBottom="16dp" />
+
+        <CheckBox
+            android:id="@+id/cb_guide"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="显示倒车辅助线"
+            android:checked="true" />
+
+        <CheckBox
+            android:id="@+id/cb_debug"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="显示调试信息（用于调阈值）" />
+
+        <CheckBox
+            android:id="@+id/cb_autostart"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="开机自启动"
+            android:checked="true"
+            android:layout_marginBottom="20dp" />
+
+        <Button
+            android:id="@+id/btn_apply"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="保存设置" />
+
+        <Button
+            android:id="@+id/btn_test"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="进入倒车界面（测试）" />
+
+        <Button
+            android:id="@+id/btn_start"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="启动常驻服务并进入倒车界面" />
+    </LinearLayout>
+</ScrollView>
