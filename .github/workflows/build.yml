@@ -27,6 +27,8 @@ jobs:
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
+          # 项目无 gradlew wrapper，用 gradle-version 直接把 8.7 装进 PATH
+          # 后续步骤可直接调用 gradle 命令（官方明确支持无 wrapper 场景）
           gradle-version: '8.7'
 
       # 4. 打印环境版本，方便排错
