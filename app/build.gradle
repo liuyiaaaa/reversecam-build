@@ -37,6 +37,7 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
 
     // AUSBC: UVC camera engine (MS2107/MS2109 capture cards are standard UVC)
-    // 3.3.3 在 JitPack 上 libuvc/libnative 子模块构建失败（404），改用依赖链完整的 3.2.10
-    implementation 'com.github.jiangdongguo.AndroidUSBCamera:libausbc:3.2.10'
+    // 3.3.3 在 JitPack 上 libuvc/libnative 子模块构建失败（404）；
+    // 3.2.10 的 POM 里 libuvc groupId 写错导致 401；3.2.7 依赖链完整且 POM 正确
+    implementation 'com.github.jiangdongguo.AndroidUSBCamera:libausbc:3.2.7'
 }
