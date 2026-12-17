@@ -21,10 +21,10 @@ import com.jiangdg.ausbc.widget.IAspectRatio
  * 有信号 -> 显示摄像头画面 + 停车辅助线
  * 无信号 -> 显示"等待倒车信号"待机提示
  *
- * 适配 AUSBC 3.2.10 API：
+ * 适配 AUSBC 3.2.7 API：
  *  - override getCameraClient() 配置相机（getCameraRequest 在库里是 private）
  *  - 帧回调 onPreviewData 只有 (data, format) 两个参数
- *  - 无 onCameraState 回调，直接在 initView 后注册帧回调
+ *  - 用反射注册帧回调，规避各版本 protected/public 差异
  */
 class ReverseActivity : CameraActivity() {
 
@@ -39,12 +39,12 @@ class ReverseActivity : CameraActivity() {
     private var showGuide = true
     private var showDebug = false
 
-    // 与 getCameraRequest 中设置的分辨率一致，供 2 参数帧回调推导 Y 平面尺寸
-    // 640x480 是 MS2107/MS2109 等 UVC 采集卡几乎都支持的分辨率，兼容性最好
+    private var myClient: CameraClient? = null
+    private var callbackRegistered = false
+
+    // 与 request 中设置的分辨率一致，供 2 参数帧回调推导 Y 平面尺寸
     private val previewWidth = 640
     private val previewHeight = 480
-
-    private var callbackRegistered = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,8 +75,8 @@ class ReverseActivity : CameraActivity() {
     override fun getCameraViewContainer(): ViewGroup = cameraContainer
 
     /**
-     * 3.2.10 里 getCameraRequest() 是 private，不能 override。
-     * 通过覆写 getCameraClient() 用 Builder 配置相机。
+     * 3.2.7 里 getCameraRequest() 是 private，通过覆写 getCameraClient() 配置相机。
+     * 同时保存实例，供后面注册帧回调。
      */
     override fun getCameraClient(): CameraClient? {
         val request = CameraRequest.Builder()
@@ -84,50 +84,83 @@ class ReverseActivity : CameraActivity() {
             .setPreviewHeight(previewHeight)
             .setFrontCamera(false)
             .create()
-        return CameraClient.newBuilder(this)
+        val client = CameraClient.newBuilder(this)
             .setEnableGLES(true)
             .setDefaultEffect(EffectBlackWhite(this))
             .setCameraStrategy(CameraUvcStrategy(this))
             .setCameraRequest(request)
             .openDebug(false)
             .build()
+        myClient = client
+        return client
     }
 
-    /**
-     * 父类 initData() 会创建 mCameraClient 并打开相机。
-     * 本方法在 onCreate 之后由父类调用；这里注册帧回调。
-     */
     override fun onResume() {
         super.onResume()
         registerFrameCallback()
     }
 
+    /**
+     * 用反射注册帧回调：兼容 addPreviewDataCallBack 在 CameraActivity(protected)
+     * 或 CameraClient(public) 上的差异，避免编译期 Unresolved reference。
+     */
     private fun registerFrameCallback() {
         if (callbackRegistered) return
-        callbackRegistered = addPreviewCallbackSafe()
-    }
-
-    /** addPreviewDataCallBack 是 protected，只能通过反射或本类直接调用；此处直接调用 */
-    private fun addPreviewCallbackSafe(): Boolean {
-        return try {
-            addPreviewDataCallBack(object : IPreviewDataCallBack {
-                override fun onPreviewData(data: ByteArray?, format: IPreviewDataCallBack.DataFormat) {
-                    val fmt = if (format == IPreviewDataCallBack.DataFormat.NV21)
-                        SignalDetector.FORMAT_NV21 else SignalDetector.FORMAT_RGBA
-                    val present = detector.feed(data, previewWidth, previewHeight, fmt, threshold, 5)
-                    runOnUiThread {
-                        updateBySignal(present)
-                        if (showDebug) {
-                            debugText.text = String.format(
-                                "score=%.2f mean=%.1f th=%.1f %s",
-                                detector.lastScore, detector.lastMean, threshold,
-                                if (present) "SIGNAL" else "no signal"
-                            )
-                        }
+        val cb = object : IPreviewDataCallBack {
+            override fun onPreviewData(data: ByteArray?, format: IPreviewDataCallBack.DataFormat) {
+                val fmt = if (format == IPreviewDataCallBack.DataFormat.NV21)
+                    SignalDetector.FORMAT_NV21 else SignalDetector.FORMAT_RGBA
+                val present = detector.feed(data, previewWidth, previewHeight, fmt, threshold, 5)
+                runOnUiThread {
+                    updateBySignal(present)
+                    if (showDebug) {
+                        debugText.text = String.format(
+                            "score=%.2f mean=%.1f th=%.1f %s",
+                            detector.lastScore, detector.lastMean, threshold,
+                            if (present) "SIGNAL" else "no signal"
+                        )
                     }
                 }
-            })
+            }
+        }
+
+        // 优先尝试 CameraClient 实例上的 public 方法
+        val client = myClient
+        if (client != null && invokeAddCallback(client, cb)) {
+            callbackRegistered = true
+            return
+        }
+        // 退回尝试父类 CameraActivity 上的方法
+        if (invokeAddCallback(this, cb)) {
+            callbackRegistered = true
+        }
+    }
+
+    /** 反射调用 target.addPreviewDataCallBack(IPreviewDataCallBack) */
+    private fun invokeAddCallback(target: Any, cb: IPreviewDataCallBack): Boolean {
+        return try {
+            val m = target.javaClass.getMethod("addPreviewDataCallBack", IPreviewDataCallBack::class.java)
+            m.isAccessible = true
+            m.invoke(target, cb)
             true
+        } catch (e: NoSuchMethodException) {
+            // 试试父类声明的方法（protected）
+            try {
+                var cls: Class<*>? = target.javaClass
+                while (cls != null) {
+                    try {
+                        val m = cls.getDeclaredMethod("addPreviewDataCallBack", IPreviewDataCallBack::class.java)
+                        m.isAccessible = true
+                        m.invoke(target, cb)
+                        return true
+                    } catch (ignored: NoSuchMethodException) {
+                        cls = cls.superclass
+                    }
+                }
+                false
+            } catch (t: Throwable) {
+                false
+            }
         } catch (t: Throwable) {
             false
         }
