@@ -21,7 +21,8 @@ class ParkingGuideView @JvmOverloads constructor(
         strokeWidth = 6f
     }
 
-    var enabled = true
+    // 不能命名 enabled：会与 android.view.View.setEnabled(Boolean) 产生 JVM 签名冲突
+    var guidesVisible = true
         set(value) {
             field = value
             invalidate()
@@ -29,7 +30,7 @@ class ParkingGuideView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (!enabled) return
+        if (!guidesVisible) return
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0 || h <= 0) return

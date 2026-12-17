@@ -62,7 +62,7 @@ class ReverseActivity : CameraActivity() {
         standbyText = root.findViewById(R.id.standby_text)
         debugText = root.findViewById(R.id.debug_text)
         guideView = root.findViewById(R.id.guide_view)
-        guideView.enabled = showGuide
+        guideView.guidesVisible = showGuide
         debugText.visibility = if (showDebug) View.VISIBLE else View.GONE
         showStandby(true)
         return root
