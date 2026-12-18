@@ -73,6 +73,10 @@ class ReverseTriggerService : Service() {
             }
 
             var consecutiveFail = 0
+            // 消抖：读到的新状态先记为 pending，只有连续稳定 DEBOUNCE_MS 才真正提交。
+            // 防止快速断开/接入或点火抖动产生高频 ON/OFF 反复拉起/关闭相机引发竞态崩溃。
+            var pendingState: Boolean? = null
+            var pendingSinceMs = 0L
             while (running) {
                 val active = pin.isReverseActive()
                 if (active == null) {
@@ -84,12 +88,20 @@ class ReverseTriggerService : Service() {
                         pin.startShell()
                         consecutiveFail = 0
                     }
-                    Thread.sleep(POLL_MS)
+                    sleepQuietly(POLL_MS)
                     continue
                 }
                 consecutiveFail = 0
 
-                if (active != lastActive) {
+                // 电平和待确认状态不同 -> 重新开始计时
+                if (pendingState == null || active != pendingState) {
+                    pendingState = active
+                    pendingSinceMs = System.currentTimeMillis()
+                }
+
+                // 只有稳定持续超过消抖时间，且与已提交状态不同，才动作
+                val stable = System.currentTimeMillis() - pendingSinceMs >= DEBOUNCE_MS
+                if (stable && active != lastActive) {
                     lastActive = active
                     if (active) {
                         Log.d(TAG, "REVERSE ON -> launch ReverseActivity")
@@ -110,7 +122,7 @@ class ReverseTriggerService : Service() {
                         }
                     }
                 }
-                Thread.sleep(POLL_MS)
+                sleepQuietly(POLL_MS)
             }
             pin.stopShell()
         }.apply { isDaemon = true; start() }
@@ -123,6 +135,15 @@ class ReverseTriggerService : Service() {
         gpioPin?.stopShell()
         gpioPin = null
         lastActive = null
+    }
+
+    /** 可被 interrupt 安全打断的 sleep，绝不把 InterruptedException 抛出去 */
+    private fun sleepQuietly(ms: Long) {
+        try {
+            Thread.sleep(ms)
+        } catch (_: InterruptedException) {
+            // 线程被打断是正常的停止流程，忽略
+        }
     }
 
     private fun buildNotification(text: String): Notification {
@@ -160,7 +181,10 @@ class ReverseTriggerService : Service() {
         private const val TAG = "ReverseTrigger"
         private const val CHANNEL_ID = "reversecam_trigger"
         private const val NOTI_ID = 1002
-        private const val POLL_MS = 150L
+        private const val POLL_MS = 100L
+        // 消抖时间：电平需连续稳定这么久才认账。太短防不住抖动，太长挂挡反应迟钝。
+        // 400ms 足够过滤快速插拔和点火干扰，体感上几乎无延迟。
+        private const val DEBOUNCE_MS = 400L
         const val ACTION_REVERSE_OFF = "com.example.reversecam.REVERSE_OFF"
 
         fun start(ctx: Context) {

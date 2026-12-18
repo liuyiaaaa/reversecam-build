@@ -77,6 +77,14 @@ class ReverseActivity : AppCompatActivity() {
     private var cameraHandler: Handler? = null
     private val executor = Executors.newSingleThreadExecutor()
 
+    // 代次计数：每次 openCamera/closeCamera 递增，用于忽略过期的异步回调。
+    // 快速插拔时会出现"旧相机的 onConfigured 回调晚到"，此时相机已关闭，
+    // 若仍执行 createCaptureRequest 会抛 IllegalStateException 导致进程崩溃。
+    @Volatile
+    private var cameraGeneration = 0
+    @Volatile
+    private var cameraReleased = false
+
     private val previewWidth = 640
     private val previewHeight = 480
 
@@ -157,6 +165,11 @@ class ReverseActivity : AppCompatActivity() {
             return
         }
 
+        // 新一轮打开：递增代次、清除释放标记。之前所有异步回调携带旧代次，会被忽略。
+        cameraGeneration++
+        val myGen = cameraGeneration
+        cameraReleased = false
+
         if (cameraThread == null) {
             cameraThread = HandlerThread("Camera2Thread").apply { start() }
             cameraHandler = Handler(cameraThread!!.looper)
@@ -172,18 +185,24 @@ class ReverseActivity : AppCompatActivity() {
         try {
             manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
+                    // 若这轮打开已过期（界面已关闭/又重新打开），直接关掉这个相机，不走后续预览
+                    if (myGen != cameraGeneration || cameraReleased || isFinishing || isDestroyed) {
+                        camera.close()
+                        return
+                    }
                     cameraDevice = camera
-                    createCaptureSession(camera)
+                    createCaptureSession(camera, myGen)
                 }
 
                 override fun onDisconnected(camera: CameraDevice) {
                     camera.close()
-                    cameraDevice = null
+                    if (myGen == cameraGeneration) cameraDevice = null
                 }
 
                 override fun onError(camera: CameraDevice, error: Int) {
                     camera.close()
-                    cameraDevice = null
+                    if (myGen == cameraGeneration) cameraDevice = null
+                    if (myGen != cameraGeneration || cameraReleased) return
                     runOnUiThread {
                         debugText.visibility = View.VISIBLE
                         debugText.text = "相机打开失败 error=$error"
@@ -214,7 +233,12 @@ class ReverseActivity : AppCompatActivity() {
         return ids[0]
     }
 
-    private fun createCaptureSession(camera: CameraDevice) {
+    private fun createCaptureSession(camera: CameraDevice, myGen: Int) {
+        // 进入前先确认这一代仍然有效
+        if (myGen != cameraGeneration || cameraReleased) {
+            camera.close()
+            return
+        }
         closeImageReader()
 
         imageReader = ImageReader.newInstance(
@@ -236,11 +260,19 @@ class ReverseActivity : AppCompatActivity() {
         try {
             camera.createCaptureSession(surfaces, object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) {
+                    // 关键：这个回调是异步的。快速插拔时界面可能已 finish、相机已 close，
+                    // 此时若继续 startPreview 调用 createCaptureRequest 会抛异常使进程崩溃。
+                    if (myGen != cameraGeneration || cameraReleased || isFinishing || isDestroyed) {
+                        try { session.close() } catch (_: Exception) {}
+                        return
+                    }
                     captureSession = session
-                    startPreview(camera, session)
+                    startPreview(camera, session, myGen)
                 }
 
                 override fun onConfigureFailed(session: CameraCaptureSession) {
+                    try { session.close() } catch (_: Exception) {}
+                    if (myGen != cameraGeneration || cameraReleased) return
                     runOnUiThread {
                         debugText.visibility = View.VISIBLE
                         debugText.text = "预览配置失败"
@@ -248,6 +280,7 @@ class ReverseActivity : AppCompatActivity() {
                 }
             }, cameraHandler)
         } catch (e: Exception) {
+            if (myGen != cameraGeneration || cameraReleased) return
             runOnUiThread {
                 debugText.visibility = View.VISIBLE
                 debugText.text = "createSession异常: ${e.message}"
@@ -255,21 +288,22 @@ class ReverseActivity : AppCompatActivity() {
         }
     }
 
-    private fun startPreview(camera: CameraDevice, session: CameraCaptureSession) {
-        val surface = textureView.surfaceTexture?.let { Surface(it) } ?: return
-        val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-            addTarget(surface)
-            imageReader?.surface?.let { addTarget(it) }
-            set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-            // 外置 UVC 摄像头通常是固定焦点、固定曝光，关闭自动对焦区域可以避免部分 HAL 报错
-        }
+    private fun startPreview(camera: CameraDevice, session: CameraCaptureSession, myGen: Int) {
+        if (myGen != cameraGeneration || cameraReleased || isFinishing || isDestroyed) return
+        // 整个流程包进 try-catch：createCaptureRequest 在相机已关闭时会抛
+        // IllegalStateException("CameraDevice was already closed")，必须吞掉，绝不能让它冲出
+        // Camera2Thread 线程——否则会触发 FATAL EXCEPTION 使整个进程（含监听服务）崩溃。
         try {
+            val surface = textureView.surfaceTexture?.let { Surface(it) } ?: return
+            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                addTarget(surface)
+                imageReader?.surface?.let { addTarget(it) }
+                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                // 外置 UVC 摄像头通常是固定焦点、固定曝光，关闭自动对焦区域可以避免部分 HAL 报错
+            }
             session.setRepeatingRequest(request.build(), null, cameraHandler)
         } catch (e: Exception) {
-            runOnUiThread {
-                debugText.visibility = View.VISIBLE
-                debugText.text = "启动预览失败: ${e.message}"
-            }
+            Log.w("ReverseActivity", "startPreview ignored: ${e.message}")
         }
     }
 
@@ -341,6 +375,9 @@ class ReverseActivity : AppCompatActivity() {
     }
 
     private fun closeCamera() {
+        // 先让所有在途异步回调失效，再真正关闭相机资源
+        cameraGeneration++
+        cameraReleased = true
         try {
             captureSession?.close()
             captureSession = null
