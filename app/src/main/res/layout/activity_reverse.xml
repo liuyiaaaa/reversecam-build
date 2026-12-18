@@ -5,11 +5,16 @@
     android:layout_height="match_parent"
     android:background="#000000">
 
-    <!-- AUSBC 摄像头渲染容器 -->
+    <!-- Camera2 摄像头预览 -->
     <FrameLayout
         android:id="@+id/camera_container"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent">
+        <TextureView
+            android:id="@+id/texture_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
 
     <!-- 倒车辅助线覆盖层 -->
     <com.example.reversecam.ParkingGuideView
