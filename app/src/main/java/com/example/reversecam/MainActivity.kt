@@ -53,7 +53,22 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, ReverseActivity::class.java))
         }
 
+        requestCameraPermissionIfNeeded()
         requestNotificationPermissionIfNeeded()
+    }
+
+    /**
+     * UVC 摄像头在 Android 上需要 CAMERA 运行时权限。
+     * 没有它，UsbUserPermissionManager 会一直拒绝，AUSBC 打不开摄像头，画面永远不出。
+     */
+    private fun requestCameraPermissionIfNeeded() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this, arrayOf(Manifest.permission.CAMERA), 2002
+            )
+        }
     }
 
     private fun apply() {
