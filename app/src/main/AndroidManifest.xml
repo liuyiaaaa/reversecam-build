@@ -40,6 +40,10 @@
             android:name=".KeepAliveService"
             android:exported="false" />
 
+        <service
+            android:name=".ReverseTriggerService"
+            android:exported="false" />
+
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"

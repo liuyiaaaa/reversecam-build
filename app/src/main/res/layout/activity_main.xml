@@ -60,14 +60,73 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="开机自启动"
-            android:checked="true"
-            android:layout_marginBottom="20dp" />
+            android:checked="true" />
+
+        <!-- 倒档 GPIO 触发配置 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="—— 倒档电压触发 ——"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="#222222"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="6dp" />
+
+        <CheckBox
+            android:id="@+id/cb_gpio_enable"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="启用 GPIO 倒档触发（挂倒档自动显示，松开自动关闭）"
+            android:checked="true" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="检测 GPIO 编号（默认148=J30 Pin8）："
+            android:textSize="14sp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="4dp" />
+
+        <EditText
+            android:id="@+id/et_gpio"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:text="148"
+            android:layout_marginBottom="6dp" />
+
+        <CheckBox
+            android:id="@+id/cb_active_low"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="低电平触发（推荐；不勾选则为高电平触发）"
+            android:checked="true" />
+
+        <TextView
+            android:id="@+id/tv_gpio_level"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="GPIO 电平：未读取"
+            android:textSize="14sp"
+            android:textColor="#0B6E3A"
+            android:background="#E8F5E9"
+            android:padding="10dp"
+            android:layout_marginTop="8dp" />
+
+        <Button
+            android:id="@+id/btn_read_gpio"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="读取当前 GPIO 电平（接线调试用）"
+            android:layout_marginTop="6dp" />
 
         <Button
             android:id="@+id/btn_apply"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="保存设置" />
+            android:text="保存设置并重启监听"
+            android:layout_marginTop="12dp" />
 
         <Button
             android:id="@+id/btn_test"

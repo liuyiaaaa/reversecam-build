@@ -12,3 +12,8 @@ local.properties
 # APK下载临时文件
 new_apk.zip
 apk_extract/
+
+camera2_apk.zip
+cam2_extract/
+fix_apk.zip
+fix_extract/

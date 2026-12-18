@@ -1,7 +1,10 @@
 package com.example.reversecam
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.graphics.SurfaceTexture
@@ -14,6 +17,7 @@ import android.media.ImageReader
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -38,6 +42,21 @@ import java.util.concurrent.Executors
  * 无信号 -> 显示"等待倒车信号"待机提示
  */
 class ReverseActivity : AppCompatActivity() {
+
+    companion object {
+        /** 由 GPIO 倒档信号拉起时带此标记 */
+        const val EXTRA_FROM_GPIO = "from_gpio"
+    }
+
+    /** 收到服务发出的"松开倒档"广播时自动关闭本界面 */
+    private val closeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ReverseTriggerService.ACTION_REVERSE_OFF) {
+                Log.d("ReverseActivity", "received REVERSE_OFF, finish")
+                finish()
+            }
+        }
+    }
 
     private lateinit var root: FrameLayout
     private lateinit var cameraContainer: FrameLayout
@@ -105,12 +124,17 @@ class ReverseActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        registerReceiver(closeReceiver, IntentFilter(ReverseTriggerService.ACTION_REVERSE_OFF))
         if (textureView.isAvailable && cameraDevice == null) {
             openCamera()
         }
     }
 
     override fun onPause() {
+        try {
+            unregisterReceiver(closeReceiver)
+        } catch (_: Exception) {
+        }
         closeCamera()
         super.onPause()
     }
