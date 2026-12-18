@@ -95,8 +95,11 @@ class ReverseActivity : AppCompatActivity() {
         guideView = findViewById(R.id.guide_view)
         guideView.guidesVisible = showGuide
         debugText.visibility = if (showDebug) View.VISIBLE else View.GONE
-        showStandby(true)
 
+        // 关键：cameraContainer 必须始终 VISIBLE，否则 TextureView 的 Surface 不会创建，
+        // onSurfaceTextureAvailable 不触发，openCamera 永远不会被调用。
+        // 摄像头持续预览，待机文字/辅助线作为覆盖层按信号状态显示。
+        cameraContainer.visibility = View.VISIBLE
         textureView.surfaceTextureListener = surfaceTextureListener
     }
 
@@ -286,16 +289,19 @@ class ReverseActivity : AppCompatActivity() {
 
     private fun updateBySignal(present: Boolean) {
         if (present) {
-            cameraContainer.visibility = View.VISIBLE
+            // 有信号：显示画面和辅助线，隐藏待机文字
             guideView.visibility = if (showGuide) View.VISIBLE else View.GONE
             standbyText.visibility = View.GONE
         } else {
-            showStandby(false)
+            // 无信号：画面继续预览（黑屏），覆盖待机提示
+            guideView.visibility = View.GONE
+            standbyText.visibility = View.VISIBLE
+            standbyText.text = "无视频信号"
         }
     }
 
     private fun showStandby(hard: Boolean) {
-        cameraContainer.visibility = View.GONE
+        // cameraContainer 始终保持 VISIBLE，保证 TextureView Surface 正常创建
         guideView.visibility = View.GONE
         standbyText.visibility = View.VISIBLE
         standbyText.text = if (hard)
