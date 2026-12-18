@@ -8,3 +8,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# APK下载临时文件
+new_apk.zip
+apk_extract/
