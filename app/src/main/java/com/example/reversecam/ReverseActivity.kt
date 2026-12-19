@@ -85,8 +85,9 @@ class ReverseActivity : AppCompatActivity() {
     @Volatile
     private var cameraReleased = false
 
-    private val previewWidth = 640
-    private val previewHeight = 480
+    // 采集卡原生可输出 1920x1080；用 1280x720 匹配屏幕比例，减少放大模糊
+    private val previewWidth = 1280
+    private val previewHeight = 720
 
     private val surfaceTextureListener = object : TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
@@ -153,8 +154,8 @@ class ReverseActivity : AppCompatActivity() {
     }
 
     private fun configureTransform(viewWidth: Int, viewHeight: Int) {
-        // 保持预览居中裁切；外置摄像头固定 4:3，View 宽高可能不同，TextureView 会拉伸，
-        // 倒车影像对比例要求不高，这里不额外做矩阵变换，避免引入黑边。
+        // 保持预览居中裁切；采集卡输出 16:9(1280x720)，与屏幕比例接近，
+        // TextureView 直接拉伸即可，倒车影像对比例要求不高，不额外做矩阵变换。
     }
 
     private fun openCamera() {
